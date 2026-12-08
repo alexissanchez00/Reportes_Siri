@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cambiar Contraseña - SIRI</title>
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <!-- Barra de navegación -->
+    <nav class="navbar navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/dashboard">⬅️ Volver al Panel</a>
+        </div>
+    </nav>
+
+    <!-- Contenedor del Formulario -->
+    <div class="container my-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-5">
+                <div class="card shadow-lg border-0 rounded-4 p-4">
+                    <div class="text-center mb-4">
+                        <h4 class="fw-bold text-dark">Cambiar NIP / Contraseña</h4>
+                        <p class="text-muted small">Ingresa tu contraseña actual y la nueva.</p>
+                    </div>
+                    
+                    <form id="formPassword">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Contraseña Actual</label>
+                            <input type="password" id="passActual" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-primary">Nueva Contraseña</label>
+                            <input type="password" id="passNueva" class="form-control border-primary" required>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold text-primary">Confirmar Nueva Contraseña</label>
+                            <input type="password" id="passConfirmar" class="form-control border-primary" required>
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-warning fw-bold">Actualizar Contraseña</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lógica de envío -->
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script>  
+        document.getElementById('formPassword').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const actual = document.getElementById('passActual').value;
+            const nueva = document.getElementById('passNueva').value;
+            const confirmar = document.getElementById('passConfirmar').value;
+
+            // Validación en el navegador antes de enviar a la base de datos
+            if (nueva !== confirmar) {
+                alert('❌ Las contraseñas nuevas no coinciden. Intenta de nuevo.');
+                return;
+            }
+
+            fetch('/api/cambiar_password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pass_actual: actual, pass_nueva: nueva })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('✅ ' + data.message);
+                    window.location.href = '/dashboard';
+                } else {
+                    alert('⚠️ Error: ' + data.message);
+                }
+            })
+            .catch(error => console.error('Error:', error));
+        });
+    </script>
+</body>
+</html>

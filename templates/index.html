@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Sistema Integral de Reportes</title>
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+</head>
+<body class="bg-dark d-flex align-items-center vh-100">
+
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-5 col-lg-4">
+                <div class="card shadow-lg border-0 rounded-4 p-4">
+                    <div class="text-center mb-4">
+                        <h3 class="fw-bold text-primary">SIRI</h3>
+                        <p class="text-muted small">  </p>
+                    </div>
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Número de Control / Usuario</label>
+                            <!-- Se agregó id="numerocontrol" -->
+                            <input type="text" id="numerocontrol" class="form-control" placeholder=" 191200" required>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold">NIP Autorizado</label>
+                            <!-- Se agregó id="password" -->
+                            <input type="password" id="password" class="form-control" placeholder="••••" required>
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold">Entrar al Sistema</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script> 
+    
+        // El código debe estar dentro del evento submit del formulario
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault(); // Evita que la página se recargue al enviar
+            
+            // Obtenemos los valores de los inputs usando sus IDs
+            const numControl = document.getElementById('numerocontrol').value;
+            const pass = document.getElementById('password').value;
+
+            // Enviamos los datos a Flask
+            fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ numerocontrol: numControl, password: pass })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.href = data.redirect; // Redirige a '/dashboard'
+                } else {
+                    alert('Error: ' + data.message); // Muestra error si no coincide la contraseña
+                }
+            })
+            .catch(error => {
+                console.error('Error de red o servidor:', error);
+                alert('⚠️ No se pudo conectar con el servidor.');
+            });
+        });
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

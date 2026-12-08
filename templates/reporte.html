@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registrar Queja - Sistema</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <!-- Barra de navegación -->
+    <nav class="navbar navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/dashboard"><i class="bi bi-arrow-left"></i> Volver al Panel</a>
+        </div>
+    </nav>
+
+    <!-- Contenedor principal -->
+    <div class="container my-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                <div class="card shadow-lg border-0 rounded-4 p-4">
+                    <div class="text-center mb-4">
+                        <h3 class="fw-bold text-primary">Generar Nueva Queja / Incidencia</h3>
+                        <p class="text-muted small">Selecciona el problema de la lista o elige "Otro" si no aparece.</p>
+                    </div>
+                    
+                    <form id="formularioQueja">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary">Edificio / Zona</label>
+                            <select class="form-select border-primary" id="edificio" required>
+                                <option value="" selected disabled>Selecciona el edificio...</option>
+                                <option value="Edificio A">Edificio A</option>
+                                <option value="Edificio B">Edificio B</option>
+                                <option value="Edificio C">Edificio C</option>
+                                <option value="Edificio D">Edificio D</option>
+                                <option value="Edificio E">Edificio E</option>
+                                <option value="Auditorio">Auditorio</option>
+                                <option value="Exteriores">Estacionamiento / Exteriores</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary">Descripción del Problema</label>
+                            <select class="form-select border-primary" id="descripcion" onchange="actualizarUrgencia()" required>
+                                <option value="" data-urgencia="" selected disabled>Selecciona la incidencia...</option>
+                                
+                                <optgroup label="Servicios Generales, Mantenimiento e Infraestructura">
+                                    <option value="Baños sucios" data-urgencia="alta">Baños sucios</option>
+                                    <option value="Falta de papel higiénico" data-urgencia="alta">Falta de papel higiénico</option>
+                                    <option value="Fallas eléctricas" data-urgencia="alta">Fallas eléctricas o de iluminación</option>
+                                    <option value="Fallas en aire acondicionado" data-urgencia="alta">Fallas en aire acondicionado (AC)</option>
+                                    <option value="Transporte" data-urgencia="alta">Problemas con el transporte</option>
+                                    <option value="Baños saturados" data-urgencia="media">Baños saturados</option>
+                                    <option value="Falta de jabón para manos" data-urgencia="media">Falta de jabón para manos</option>
+                                    <option value="Falta de agua" data-urgencia="media">Falta de agua en dispensadores</option>
+                                    <option value="Ventanas rotas o atascadas" data-urgencia="media">Ventanas rotas o atascadas</option>
+                                    <option value="Gestión de residuos y basura" data-urgencia="baja">Botes de basura llenos / Reciclaje</option>
+                                    <option value="Lugares de descanso" data-urgencia="baja">Problemas con lugares de descanso</option>
+                                    <option value="Estacionamiento" data-urgencia="baja">Problemas en estacionamiento</option>
+                                    <option value="Persianas" data-urgencia="baja">Problemas con persianas</option>
+                                </optgroup>
+
+                                <optgroup label="Coordinación de TIC's">
+                                    <option value="Problemas con el Internet" data-urgencia="alta">Incidencias de conectividad a Internet</option>
+                                    <option value="Pantallas fallan o no prenden" data-urgencia="alta">Pantallas fallan o no prenden</option>
+                                    <option value="Problemas de cable HDMI" data-urgencia="media">Problemas de cable HDMI</option>
+                                    <option value="Problemas con la plataforma virtual" data-urgencia="media">Errores en plataformas institucionales</option>
+                                    <option value="Problemas con clases en línea" data-urgencia="baja">Problemas con clases en línea</option>
+                                </optgroup>
+
+                                <optgroup label="Actividades Extraescolares y D. Académico">
+                                    <option value="Cafetería lenta o falta de productos" data-urgencia="media">Cafetería lenta o falta de productos</option>
+                                    <option value="Se saturan los microondas" data-urgencia="media">Se saturan los microondas</option>
+                                    <option value="Gestión de créditos" data-urgencia="baja">Registro y gestión de créditos culturales/deportivos</option>
+                                </optgroup>
+
+                                <optgroup label="Otra incidencia">
+                                    <option value="otro" data-urgencia="personalizada">✏️ Otro (Mi problema no está en la lista)</option>
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        <!-- Bloque oculto: solo aparece cuando eligen "Otro" -->
+                        <div id="bloquePersonalizado" style="display: none;">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold text-primary">Describe tu problema</label>
+                                <textarea class="form-control border-primary" id="descripcionPersonalizada" rows="4" placeholder="Explica detalladamente lo que sucede y en qué salón o zona..."></textarea>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label fw-semibold text-primary">Nivel de Urgencia</label>
+                                <select class="form-select border-primary" id="urgenciaPersonalizada">
+                                    <option value="Baja" class="text-success fw-bold">🟢 Baja - Puede esperar</option>
+                                    <option value="Media" class="text-warning fw-bold">🟡 Media - Requiere atención pronto</option>
+                                    <option value="Alta" class="text-danger fw-bold">🔴 Alta - Urgente</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Semáforo automático: se oculta si eligen "Otro" -->
+                        <div class="mb-4" id="bloqueSemaforo">
+                            <label class="form-label fw-semibold text-secondary">Nivel de Urgencia Asignado</label>
+                            <div id="alertaUrgencia" class="alert alert-secondary fw-bold text-center mb-0">
+                                🚦 Selecciona un problema para ver su prioridad
+                            </div>
+                            <input type="hidden" id="urgencia" value="">
+                        </div>
+
+                        <div class="d-grid gap-3 mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm" id="btnEnviar">
+                                <i class="bi bi-send-fill"></i> Enviar Reporte Oficial
+                            </button>
+                            <a href="/dashboard" class="btn btn-outline-secondary fw-semibold">Cancelar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script>
+    function actualizarUrgencia() {
+        const selectDesc = document.getElementById('descripcion');
+        const opcionSeleccionada = selectDesc.options[selectDesc.selectedIndex];
+        const valorSeleccionado = selectDesc.value;
+        const urgencia = opcionSeleccionada.getAttribute('data-urgencia');
+
+        const bloquePersonalizado = document.getElementById('bloquePersonalizado');
+        const campoPersonalizado = document.getElementById('descripcionPersonalizada');
+        const bloqueSemaforo = document.getElementById('bloqueSemaforo');
+        const alerta = document.getElementById('alertaUrgencia');
+        const inputUrgencia = document.getElementById('urgencia');
+
+        // Si elige "Otro", mostramos los campos personalizados y ocultamos el semáforo automático
+        if (valorSeleccionado === 'otro') {
+            bloquePersonalizado.style.display = 'block';
+            campoPersonalizado.required = true;
+            bloqueSemaforo.style.display = 'none';
+            inputUrgencia.value = '';
+        } else {
+            bloquePersonalizado.style.display = 'none';
+            campoPersonalizado.required = false;
+            bloqueSemaforo.style.display = 'block';
+            inputUrgencia.value = urgencia;
+
+            if (urgencia === 'alta') {
+                alerta.className = 'alert alert-danger fw-bold text-center mb-0 shadow-sm';
+                alerta.innerHTML = '🔴 ALTA - Urgente (Notificación Inmediata al Depto)';
+            } else if (urgencia === 'media') {
+                alerta.className = 'alert alert-warning fw-bold text-center mb-0 shadow-sm text-dark';
+                alerta.innerHTML = '🟡 MEDIA - Requiere atención pronto';
+            } else if (urgencia === 'baja') {
+                alerta.className = 'alert alert-success fw-bold text-center mb-0 shadow-sm';
+                alerta.innerHTML = '🟢 BAJA - Rutinario (Puede esperar)';
+            } else {
+                alerta.className = 'alert alert-secondary fw-bold text-center mb-0';
+                alerta.innerHTML = '🚦 Selecciona un problema para ver su prioridad';
+            }
+        }
+    }
+
+    document.getElementById('formularioQueja').addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        const edificio = document.getElementById('edificio').value;
+        const seleccion = document.getElementById('descripcion').value;
+        const btn = document.getElementById('btnEnviar');
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Enviando...';
+
+        let urlDestino = '';
+        let datosAEnviar = {};
+
+        // Si eligió "Otro", mandamos a la ruta de reportes personalizados
+        if (seleccion === 'otro') {
+            const textoLibre = document.getElementById('descripcionPersonalizada').value.trim();
+            const riesgoManual = document.getElementById('urgenciaPersonalizada').value;
+
+            urlDestino = '/api/guardar_personalizado';
+            datosAEnviar = {
+                edificio_zona: edificio,
+                descripcion_detallada: `[${edificio}] ${textoLibre}`,
+                riesgo: riesgoManual
+            };
+        } else {
+            const valorUrgencia = document.getElementById('urgencia').value;
+            if (!valorUrgencia) {
+                alert('Por favor selecciona una descripción válida.');
+                resetBoton();
+                return;
+            }
+
+            urlDestino = '/api/guardar_reporte';
+            datosAEnviar = {
+                edificio: edificio,
+                descripcion: seleccion,
+                urgencia: valorUrgencia
+            };
+        }
+
+        fetch(urlDestino, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datosAEnviar)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                alert('✅ ' + data.message);
+                window.location.href = '/dashboard';
+            } else {
+                alert('❌ Error al guardar: ' + data.message);
+                resetBoton();
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('⚠️ No se pudo conectar con el servidor Flask.');
+            resetBoton();
+        });
+
+        function resetBoton() {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-send-fill"></i> Enviar Reporte Oficial';
+        }
+    });
+    </script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historial Global - SIRI</title>
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+</head>
+<body class="bg-light">
+
+    <!-- Navegación -->
+    <nav class="navbar navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/dashboard"><i class="bi bi-arrow-left"></i> Volver al Panel</a>
+            <span class="navbar-text text-white fw-semibold">Historial Global de Incidencias (Directivos)</span>
+        </div>
+    </nav>
+
+    <div class="container my-5">
+        <div class="card shadow-sm border-0 rounded-4 p-4">
+            
+            <!-- Buscador en tiempo real -->
+            <div class="row mb-4 align-items-center">
+                <div class="col-md-6">
+                    <h4 class="fw-bold text-dark mb-0"><i class="bi bi-card-list"></i> Todos los Reportes</h4>
+                </div>
+                <div class="col-md-6 mt-3 mt-md-0">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                        <input type="text" id="buscador" class="form-control border-start-0" placeholder="Buscar por incidencia, nombre, carrera..." onkeyup="filtrarTabla()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabla Dinámica -->
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered align-middle" id="tablaHistorial">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>ID / Tipo</th>
+                            <th>Reportado por</th>
+                            <th>Incidencia / Descripción</th>
+                            <th>Riesgo</th>
+                            <th>Última Act.</th>
+                            <th>Estado</th>
+                            <th>Acciones (Admin)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoTabla">
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">
+                                <div class="spinner-border text-primary" role="status"></div>
+                                <div class="mt-2">Cargando reportes globales...</div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PARA EDITAR (ADMIN) -->
+    <div class="modal fade" id="modalEditarAdmin" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-gear-fill"></i> Gestionar Reporte (Admin)</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formEditarAdmin">
+                        <input type="hidden" id="admin_edit_id">
+                        <input type="hidden" id="admin_edit_tipo">
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Descripción / Incidencia</label>
+                            <textarea class="form-control" id="admin_edit_descripcion" rows="3" required></textarea>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label fw-semibold">Nivel de Urgencia</label>
+                                <select class="form-select" id="admin_edit_riesgo" required>
+                                    <option value="Baja">Baja</option>
+                                    <option value="Media">Media</option>
+                                    <option value="Alta">Alta</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label fw-semibold text-primary">Estado del Reporte</label>
+                                <select class="form-select border-primary fw-bold" id="admin_edit_estado" required>
+                                    <option value="Pendiente">Pendiente</option>
+                                    <option value="En Proceso">En Proceso</option>
+                                    <option value="Resuelto">Resuelto</option>
+                                </select>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-success fw-bold" onclick="guardarCambiosAdmin()">Actualizar Estado</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script> 
+        document.addEventListener("DOMContentLoaded", cargarHistorialGlobal);
+
+        function cargarHistorialGlobal() {
+            fetch('/api/historial')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('cuerpoTabla');
+                    tbody.innerHTML = ''; 
+
+                    if (data.status === 'success') {
+                        if(data.data.length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3">No hay reportes registrados en el sistema.</td></tr>';
+                            return;
+                        }
+
+                        data.data.forEach(reporte => {
+                            let badgeRiesgo = 'bg-secondary';
+                            if(reporte.riesgo.toLowerCase() === 'baja') badgeRiesgo = 'bg-success';
+                            if(reporte.riesgo.toLowerCase() === 'media') badgeRiesgo = 'bg-warning text-dark';
+                            if(reporte.riesgo.toLowerCase() === 'alta') badgeRiesgo = 'bg-danger';
+
+                            let badgeEstado = reporte.estado === 'Pendiente' ? 'bg-danger' : 
+                                             (reporte.estado === 'Resuelto' ? 'bg-success' : 'bg-primary');
+
+                            // Escapamos las comillas para evitar errores en JS
+                            const descLimpia = reporte.descripcion.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+
+                            const fila = `
+                                <tr>
+                                    <td>
+                                        <span class="badge bg-dark">${reporte.tipo}</span><br>
+                                        <small class="text-muted fw-bold">#${reporte.id}</small>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-primary">${reporte.nombre_usuario}</div>
+                                        <div class="text-muted small">NC: ${reporte.numerocontrol} • ${reporte.departamento}</div>
+                                    </td>
+                                    <td>${reporte.descripcion}</td>
+                                    <td class="text-center"><span class="badge ${badgeRiesgo} w-100">${reporte.riesgo}</span></td>
+                                    <td class="small text-muted">${reporte.fecha}</td>
+                                    <td class="text-center"><span class="badge ${badgeEstado} w-100">${reporte.estado}</span></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-primary mb-1 w-100 fw-bold" 
+                                            onclick="abrirModalAdmin('${reporte.id}', '${reporte.tipo}', '${descLimpia}', '${reporte.riesgo}', '${reporte.estado}')">
+                                            <i class="bi bi-pencil-square"></i> Gestionar
+                                        </button>
+                                        <button class="btn btn-sm btn-danger w-100 fw-bold" 
+                                            onclick="eliminarReporteGlobal('${reporte.id}', '${reporte.tipo}')">
+                                            <i class="bi bi-trash"></i> Borrar
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                            tbody.innerHTML += fila;
+                        });
+                    } else {
+                        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">Error: ${data.message}</td></tr>`;
+                    }
+                })
+                .catch(error => {
+                    document.getElementById('cuerpoTabla').innerHTML = '<tr><td colspan="7" class="text-center text-danger fw-bold">⚠️ No se pudo conectar con Flask.</td></tr>';
+                });
+        }
+
+        function abrirModalAdmin(id, tipo, descripcion, riesgo, estado) {
+            document.getElementById('admin_edit_id').value = id;
+            document.getElementById('admin_edit_tipo').value = tipo;
+            document.getElementById('admin_edit_descripcion').value = descripcion;
+            document.getElementById('admin_edit_riesgo').value = riesgo;
+            
+            // Asignar el estado al select. Si el estado no existe en las opciones, se queda en blanco,
+            // pero nos aseguramos de que coincida (Pendiente, En Proceso, Resuelto)
+            document.getElementById('admin_edit_estado').value = estado;
+            
+            var modal = new bootstrap.Modal(document.getElementById('modalEditarAdmin'));
+            modal.show();
+        }
+
+        // Esta función envía TODO a Python (Descripción, riesgo Y estado)
+        function guardarCambiosAdmin() {
+            const id = document.getElementById('admin_edit_id').value;
+            const tipo = document.getElementById('admin_edit_tipo').value;
+            const desc = document.getElementById('admin_edit_descripcion').value;
+            const riesgo = document.getElementById('admin_edit_riesgo').value;
+            const estado = document.getElementById('admin_edit_estado').value;
+
+            // Enviamos los datos a una NUEVA ruta de la API que crearemos a continuación
+            fetch('/api/modificar_queja_admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id, tipo: tipo, descripcion: desc, riesgo: riesgo, estado: estado })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    cargarHistorialGlobal(); 
+                    var modalEl = document.getElementById('modalEditarAdmin');
+                    var modalInstance = bootstrap.Modal.getInstance(modalEl);
+                    modalInstance.hide();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            });
+        }
+
+        function eliminarReporteGlobal(id, tipo) {
+            if(confirm('ATENCIÓN DIRECTIVO: ¿Estás seguro de que deseas eliminar este reporte permanentemente de la base de datos?')) {
+                fetch('/api/eliminar_queja', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id, tipo: tipo })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if(data.status === 'success') {
+                        cargarHistorialGlobal();
+                    } else {
+                        alert('❌ ' + data.message);
+                    }
+                });
+            }
+        }
+
+        function filtrarTabla() {
+            let input = document.getElementById("buscador").value.toLowerCase();
+            let filas = document.getElementById("cuerpoTabla").getElementsByTagName("tr");
+
+            for (let i = 0; i < filas.length; i++) {
+                let textoFila = filas[i].textContent.toLowerCase();
+                filas[i].style.display = textoFila.includes(input) ? "" : "none";
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis Quejas - SIRI</title>
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+</head>
+<body class="bg-light">
+
+    <!-- Navegación -->
+    <nav class="navbar navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/dashboard"><i class="bi bi-arrow-left"></i> Volver al Panel</a>
+            <span class="navbar-text text-white fw-semibold">Mi Historial de Reportes</span>
+        </div>
+    </nav>
+
+    <div class="container my-5">
+        <div class="card shadow-sm border-0 rounded-4 p-4">
+            <h4 class="fw-bold text-dark mb-4"><i class="bi bi-card-checklist"></i> Reportes creados por ti</h4>
+            
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Tipo</th>
+                            <th>Descripción / Incidencia</th>
+                            <th>Riesgo</th>
+                            <th>Última Actualización</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuerpoTabla">
+                        <tr><td colspan="6" class="text-center py-4">Cargando tus reportes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PARA EDITAR -->
+    <div class="modal fade" id="modalEditar" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold">Modificar Reporte</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formEditar">
+                        <!-- Campos ocultos para no perder el rastro de la llave primaria y la tabla -->
+                        <input type="hidden" id="edit_id">
+                        <input type="hidden" id="edit_tipo">
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Descripción del Problema</label>
+                            <textarea class="form-control" id="edit_descripcion" rows="4" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Nivel de Urgencia</label>
+                            <select class="form-select" id="edit_riesgo" required>
+                                <option value="Baja">Baja</option>
+                                <option value="Media">Media</option>
+                                <option value="Alta">Alta</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary fw-bold" onclick="guardarCambios()">Guardar Cambios</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script> 
+        // Guardamos el rol desde Flask para usarlo en JS
+        const usuarioRol = "{{ rol }}";
+
+        document.addEventListener("DOMContentLoaded", cargarMisQuejas);
+
+        function cargarMisQuejas() {
+            fetch('/api/mis_quejas')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('cuerpoTabla');
+                    tbody.innerHTML = ''; 
+
+                    if (data.status === 'success') {
+                        if(data.data.length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">No has registrado ningún reporte todavía.</td></tr>';
+                            return;
+                        }
+
+                        data.data.forEach(reporte => {
+                            let badgeRiesgo = 'bg-secondary';
+                            if(reporte.riesgo.toLowerCase() === 'baja') badgeRiesgo = 'bg-success';
+                            if(reporte.riesgo.toLowerCase() === 'media') badgeRiesgo = 'bg-warning text-dark';
+                            if(reporte.riesgo.toLowerCase() === 'alta') badgeRiesgo = 'bg-danger';
+
+                            let badgeEstado = reporte.estado === 'Pendiente' ? 'bg-danger' : 
+                                             (reporte.estado === 'Resuelto' ? 'bg-success' : 'bg-primary');
+
+                            // Escapamos las comillas de la descripción para evitar errores en JS
+                            const descLimpia = reporte.descripcion.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+
+                            let botones = `
+                                <button class="btn btn-sm btn-primary mb-1 w-100 fw-bold" 
+                                    onclick="abrirModal('${reporte.id}', '${reporte.tipo}', '${descLimpia}', '${reporte.riesgo}')">
+                                    <i class="bi bi-pencil-square"></i> Editar
+                                </button>
+                            `;
+
+                            // Solo inyectamos el botón Eliminar si el rol de la sesión es 'admin'
+                            if (usuarioRol === 'admin') {
+                                botones += `
+                                    <button class="btn btn-sm btn-danger w-100 fw-bold" 
+                                        onclick="eliminarReporte('${reporte.id}', '${reporte.tipo}')">
+                                        <i class="bi bi-trash"></i> Eliminar
+                                    </button>
+                                `;
+                            }
+
+                            const fila = `
+                                <tr>
+                                    <td><span class="badge bg-dark">${reporte.tipo}</span><br><small class="text-muted">ID: ${reporte.id}</small></td>
+                                    <td>${reporte.descripcion}</td>
+                                    <td class="text-center"><span class="badge ${badgeRiesgo}">${reporte.riesgo}</span></td>
+                                    <td class="small">${reporte.fecha}</td>
+                                    <td class="text-center"><span class="badge ${badgeEstado}">${reporte.estado}</span></td>
+                                    <td>${botones}</td>
+                                </tr>
+                            `;
+                            tbody.innerHTML += fila;
+                        });
+                    }
+                });
+        }
+
+        // Abre la ventana modal y carga los datos actuales del reporte
+        function abrirModal(id, tipo, descripcion, riesgo) {
+            document.getElementById('edit_id').value = id;
+            document.getElementById('edit_tipo').value = tipo;
+            document.getElementById('edit_descripcion').value = descripcion;
+            document.getElementById('edit_riesgo').value = riesgo;
+            
+            var modal = new bootstrap.Modal(document.getElementById('modalEditar'));
+            modal.show();
+        }
+
+        // Envía los datos actualizados a Python
+        function guardarCambios() {
+            const id = document.getElementById('edit_id').value;
+            const tipo = document.getElementById('edit_tipo').value;
+            const desc = document.getElementById('edit_descripcion').value;
+            const riesgo = document.getElementById('edit_riesgo').value;
+
+            fetch('/api/modificar_queja', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id, tipo: tipo, descripcion: desc, riesgo: riesgo })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    // Recargar la tabla si fue exitoso
+                    cargarMisQuejas(); 
+                    
+                    // Cerrar el modal
+                    var modalEl = document.getElementById('modalEditar');
+                    var modalInstance = bootstrap.Modal.getInstance(modalEl);
+                    modalInstance.hide();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            });
+        }
+
+        // Llama a la ruta de eliminar (Solo le funcionará a los directivos)
+        function eliminarReporte(id, tipo) {
+            if(confirm('¿Estás seguro de que deseas eliminar este reporte permanentemente?')) {
+                fetch('/api/eliminar_queja', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id, tipo: tipo })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if(data.status === 'success') {
+                        cargarMisQuejas();
+                    } else {
+                        alert('❌ ' + data.message);
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
