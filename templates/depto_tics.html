@@ -40,10 +40,51 @@
         </div>
     </div>
 
+    <!-- Pop-up (Toast) de nuevo reporte -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="toastNuevoReporte" class="toast align-items-center text-bg-primary border-0 shadow-lg" role="alert">
+            <div class="d-flex">
+                <div class="toast-body fw-semibold" id="textoToast">
+                    🔔 ¡Llegó un nuevo reporte!
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    </div>
+
     <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
     <script>
         const DEPTO_ACTUAL = 'tics';
         let listaReportes = [];
+        let idsConocidos = new Set();
+        let primeraCarga = true;
+        let ultimoSnapshot = '';
+
+        function sonarTimbre() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.25, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.5);
+            } catch (e) {
+                console.log('Audio bloqueado hasta que el usuario haga clic en la página.');
+            }
+        }
+
+        function mostrarPopUp(mensaje) {
+            document.getElementById('textoToast').textContent = mensaje;
+            const toastEl = document.getElementById('toastNuevoReporte');
+            const toast = new bootstrap.Toast(toastEl, { delay: 6000 });
+            toast.show();
+        }
 
         function cargarReportes() {
             fetch(`/api/reportes_depto/${DEPTO_ACTUAL}`)
@@ -52,8 +93,25 @@
                     const tbody = document.getElementById('tablaReportes');
                     if (data.status !== 'success' || data.data.length === 0) {
                         tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No hay reportes para este departamento.</td></tr>';
+                        primeraCarga = false;
                         return;
                     }
+
+                    const snapshotActual = JSON.stringify(data.data);
+
+                    if (!primeraCarga) {
+                        const nuevos = data.data.filter(r => !idsConocidos.has(r.id));
+                        if (nuevos.length > 0) {
+                            sonarTimbre();
+                            mostrarPopUp(`🔔 Nuevo reporte (${nuevos[0].riesgo}): ${nuevos[0].descripcion}`);
+                        }
+                    }
+
+                    data.data.forEach(r => idsConocidos.add(r.id));
+                    primeraCarga = false;
+
+                    if (snapshotActual === ultimoSnapshot) return;
+                    ultimoSnapshot = snapshotActual;
 
                     listaReportes = data.data;
                     let html = '';
@@ -100,6 +158,7 @@
             .then(data => {
                 if (data.status === 'success') {
                     r.estado = nuevoEstado;
+                    ultimoSnapshot = JSON.stringify(listaReportes);
                 } else {
                     alert('❌ Error al actualizar estado: ' + data.message);
                 }
@@ -107,6 +166,7 @@
         }
 
         cargarReportes();
+        setInterval(cargarReportes, 600000);
     </script>
 </body>
 </html>
