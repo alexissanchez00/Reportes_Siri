@@ -18,14 +18,23 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto align-items-center">
                     <li class="nav-item"><a class="nav-link active" href="/dashboard">Inicio</a></li>
-                    <li class="nav-item"><a class="nav-link" href="/reporte_personalizado">Personalizada</a></li>
                     <li class="nav-item"><a class="nav-link" href="/mis_quejas">Historial de Quejas</a></li>
                     <li class="nav-item"><a class="nav-link text-warning" href="/cambiar_pwd">Cambiar Contraseña</a></li>
                     
                     <!-- Bloque Jinja2: Oculta el historial global a los usuarios normales -->
-                    {% if rol == 'admin' %}
-                    <li class="nav-item"><a class="nav-link" href="/historial">Historial Global</a></li>
-                    {% endif %}
+                     {% if rol == 'admin' %}
+<li class="nav-item"><a class="nav-link text-info fw-bold" href="/historial">Historial Global</a></li>
+<li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+        Departamentos
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="/depto_servicios">Servicios Generales y Mantenimiento</a></li>
+        <li><a class="dropdown-item" href="/depto_tics">Coordinación de TIC's</a></li>
+        <li><a class="dropdown-item" href="/depto_extraescolares">Extraescolares y D. Académico</a></li>
+    </ul>
+</li>
+{% endif %}
                     
                     <li class="nav-item ms-lg-3">
                         <a class="btn btn-outline-danger btn-sm" href="/logout">Salir</a>

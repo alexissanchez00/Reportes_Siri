@@ -16,7 +16,9 @@ MONGO_URI = os.environ.get("MONGO_URI")
 client = MongoClient(MONGO_URI)
 db = client["reportestec"]
 
-# Ayudante para buscar numerocontrol sin importar si quedó como texto o número
+# ==========================================
+# FUNCIONES AUXILIARES
+# ==========================================
 def filtro_nc(nc):
     nc_str = str(nc).strip()
     if nc_str.isdigit():
@@ -27,6 +29,25 @@ def formatear_fecha(fecha):
     if isinstance(fecha, datetime.datetime):
         return fecha.strftime('%Y-%m-%d %H:%M')
     return str(fecha)[:16] if fecha else ''
+
+def detectar_departamento(texto):
+    t = str(texto).lower()
+
+    # 1. Coordinación de TIC's
+    if ('internet' in t or 'pantalla' in t or 'hdmi' in t or
+        'plataforma' in t or 'clases en línea' in t or 'clases en linea' in t or
+        'red' in t or 'wifi' in t or 'proyector' in t):
+        return 'tics'
+
+    # 2. Coordinación de Actividades Extraescolares y Desarrollo Académico
+    elif ('cafetería' in t or 'cafeteria' in t or 'microondas' in t or
+          'crédito' in t or 'credito' in t or 'cultural' in t or
+          'deportivo' in t or 'torneo' in t or 'asesoría' in t or 'asesoria' in t):
+        return 'extraescolares'
+
+    # 3. Servicios Generales, Mantenimiento, Infraestructura y Limpieza
+    else:
+        return 'servicios_generales'
 
 # ==========================================
 # RUTAS DE PÁGINAS WEB (HTML)
@@ -103,6 +124,33 @@ def logout():
     return redirect(url_for('index'))
 
 # ==========================================
+# VISTAS POR DEPARTAMENTO (SOLO DIRECTIVOS)
+# ==========================================
+@app.route('/depto_servicios')
+def vista_depto_servicios():
+    if 'numerocontrol' not in session:
+        return redirect(url_for('index'))
+    if session.get('rol') != 'admin':
+        return "Acceso denegado. Solo los directivos pueden ver esta sección.", 403
+    return render_template('depto_servicios.html')
+
+@app.route('/depto_tics')
+def vista_depto_tics():
+    if 'numerocontrol' not in session:
+        return redirect(url_for('index'))
+    if session.get('rol') != 'admin':
+        return "Acceso denegado. Solo los directivos pueden ver esta sección.", 403
+    return render_template('depto_tics.html')
+
+@app.route('/depto_extraescolares')
+def vista_depto_extraescolares():
+    if 'numerocontrol' not in session:
+        return redirect(url_for('index'))
+    if session.get('rol') != 'admin':
+        return "Acceso denegado. Solo los directivos pueden ver esta sección.", 403
+    return render_template('depto_extraescolares.html')
+
+# ==========================================
 # RUTAS DE API (LÓGICA)
 # ==========================================
 @app.route('/api/login', methods=['POST'])
@@ -148,7 +196,8 @@ def guardar_reporte():
             'frecuencia': '1 vez',
             'riesgo': urgencia.capitalize(),
             'fecha_reporte': datetime.datetime.now(),
-            'estado': 'Pendiente'
+            'estado': 'Pendiente',
+            'departamento_destino': detectar_departamento(descripcion)
         })
         return jsonify({'status': 'success', 'message': 'Reporte enviado con éxito.'})
     except Exception as e:
@@ -161,13 +210,16 @@ def guardar_personalizado():
 
     try:
         datos = request.json
+        depto_elegido = datos.get('departamento_destino') or detectar_departamento(datos.get('descripcion_detallada', ''))
+
         db.reportes_personalizados.insert_one({
             'numerocontrol': session.get('numerocontrol'),
             'edificio_zona': datos.get('edificio_zona'),
             'descripcion_detallada': datos.get('descripcion_detallada'),
             'riesgo': datos.get('riesgo'),
             'fecha_reporte': datetime.datetime.now(),
-            'estado': 'Pendiente'
+            'estado': 'Pendiente',
+            'departamento_destino': depto_elegido
         })
         return jsonify({'status': 'success', 'message': 'Queja personalizada registrada exitosamente.'})
     except Exception as e:
@@ -179,7 +231,6 @@ def obtener_historial():
         return jsonify({'status': 'error', 'message': 'Acceso denegado. Solo directivos.'}), 403
 
     try:
-        # Mapas rápidos para cruzar nombres y departamentos
         usuarios_map = {str(u.get('numerocontrol', '')).strip(): u for u in db.usuarios.find()}
         directivos_map = {str(d.get('numerocontrol', '')).strip(): d for d in db.directivos.find()}
 
@@ -216,6 +267,59 @@ def obtener_historial():
                 'fecha': formatear_fecha(rp.get('fecha_reporte')),
                 'tipo': 'Personalizada'
             })
+
+        reportes.sort(key=lambda x: x['fecha'], reverse=True)
+        return jsonify({'status': 'success', 'data': reportes})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+@app.route('/api/reportes_depto/<depto>', methods=['GET'])
+def api_reportes_depto(depto):
+    if session.get('rol') != 'admin':
+        return jsonify({'status': 'error', 'message': 'Acceso denegado.'}), 403
+
+    try:
+        usuarios_map = {str(u.get('numerocontrol', '')).strip(): u for u in db.usuarios.find()}
+        directivos_map = {str(d.get('numerocontrol', '')).strip(): d for d in db.directivos.find()}
+        reportes = []
+
+        # Reportes normales
+        for r in db.reportes.find():
+            desc = r.get('incidencia', '')
+            depto_reporte = r.get('departamento_destino') or detectar_departamento(desc)
+            if depto_reporte == depto:
+                nc = str(r.get('numerocontrol', '')).strip()
+                u = usuarios_map.get(nc)
+                d = directivos_map.get(nc)
+                reportes.append({
+                    'id': str(r['_id']),
+                    'numerocontrol': nc,
+                    'nombre_usuario': (u.get('nombrecomp') if u else None) or (d.get('nombre') if d else 'Usuario no registrado'),
+                    'descripcion': desc,
+                    'riesgo': r.get('riesgo', 'Media'),
+                    'estado': r.get('estado', 'Pendiente'),
+                    'fecha': formatear_fecha(r.get('fecha_reporte')),
+                    'tipo': 'Normal'
+                })
+
+        # Reportes personalizados
+        for rp in db.reportes_personalizados.find():
+            desc = rp.get('descripcion_detallada', '')
+            depto_reporte = rp.get('departamento_destino') or detectar_departamento(desc)
+            if depto_reporte == depto:
+                nc = str(rp.get('numerocontrol', '')).strip()
+                u = usuarios_map.get(nc)
+                d = directivos_map.get(nc)
+                reportes.append({
+                    'id': str(rp['_id']),
+                    'numerocontrol': nc,
+                    'nombre_usuario': (u.get('nombrecomp') if u else None) or (d.get('nombre') if d else 'Usuario no registrado'),
+                    'descripcion': desc,
+                    'riesgo': rp.get('riesgo', 'Media'),
+                    'estado': rp.get('estado', 'Pendiente'),
+                    'fecha': formatear_fecha(rp.get('fecha_reporte')),
+                    'tipo': 'Personalizada'
+                })
 
         reportes.sort(key=lambda x: x['fecha'], reverse=True)
         return jsonify({'status': 'success', 'data': reportes})

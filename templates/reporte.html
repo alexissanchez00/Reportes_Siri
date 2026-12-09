@@ -89,6 +89,15 @@
                                 <textarea class="form-control border-primary" id="descripcionPersonalizada" rows="4" placeholder="Explica detalladamente lo que sucede y en qué salón o zona..."></textarea>
                             </div>
 
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold text-primary">Departamento al que corresponde</label>
+                                <select class="form-select border-primary" id="deptoPersonalizado">
+                                    <option value="servicios_generales">Servicios Generales, Mantenimiento e Infraestructura</option>
+                                    <option value="tics">Coordinación de TIC's</option>
+                                    <option value="extraescolares">Actividades Extraescolares y Desarrollo Académico</option>
+                                </select>
+                            </div>
+
                             <div class="mb-4">
                                 <label class="form-label fw-semibold text-primary">Nivel de Urgencia</label>
                                 <select class="form-select border-primary" id="urgenciaPersonalizada">
@@ -175,16 +184,18 @@
         let urlDestino = '';
         let datosAEnviar = {};
 
-        // Si eligió "Otro", mandamos a la ruta de reportes personalizados
+        // Si eligió "Otro", mandamos a la ruta de reportes personalizados con su departamento
         if (seleccion === 'otro') {
             const textoLibre = document.getElementById('descripcionPersonalizada').value.trim();
             const riesgoManual = document.getElementById('urgenciaPersonalizada').value;
+            const deptoManual = document.getElementById('deptoPersonalizado').value;
 
             urlDestino = '/api/guardar_personalizado';
             datosAEnviar = {
                 edificio_zona: edificio,
                 descripcion_detallada: `[${edificio}] ${textoLibre}`,
-                riesgo: riesgoManual
+                riesgo: riesgoManual,
+                departamento_destino: deptoManual
             };
         } else {
             const valorUrgencia = document.getElementById('urgencia').value;

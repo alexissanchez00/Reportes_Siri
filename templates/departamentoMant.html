@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios Generales y Mantenimiento</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/dashboard"><i class="bi bi-arrow-left"></i> Volver al Panel</a>
+            <span class="navbar-text text-light small">Solo Directivos</span>
+        </div>
+    </nav>
+
+    <div class="container my-4">
+        <div class="card shadow border-0 rounded-4 p-4">
+            <h3 class="fw-bold text-primary mb-1">Servicios Generales, Mantenimiento, Infraestructura y Limpieza</h3>
+            <p class="text-muted small mb-4">Reportes asignados automáticamente a esta área.</p>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Reportó</th>
+                            <th>Descripción</th>
+                            <th>Urgencia</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaReportes">
+                        <tr><td colspan="5" class="text-center text-muted">Cargando reportes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}"></script>
+    <script>
+        const DEPTO_ACTUAL = 'servicios_generales';
+        let listaReportes = [];
+
+        function cargarReportes() {
+            fetch(`/api/reportes_depto/${DEPTO_ACTUAL}`)
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById('tablaReportes');
+                    if (data.status !== 'success' || data.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No hay reportes para este departamento.</td></tr>';
+                        return;
+                    }
+
+                    listaReportes = data.data;
+                    let html = '';
+
+                    for (let i = 0; i < listaReportes.length; i++) {
+                        const r = listaReportes[i];
+                        let badgeRiesgo = 'bg-success';
+                        if (r.riesgo.toLowerCase() === 'alta') badgeRiesgo = 'bg-danger';
+                        else if (r.riesgo.toLowerCase() === 'media') badgeRiesgo = 'bg-warning text-dark';
+
+                        html += `
+                        <tr>
+                            <td class="small">${r.fecha}</td>
+                            <td><strong>${r.nombre_usuario}</strong><br><span class="text-muted small">${r.numerocontrol}</span></td>
+                            <td>${r.descripcion}</td>
+                            <td><span class="badge ${badgeRiesgo}">${r.riesgo}</span></td>
+                            <td>
+                                <select class="form-select form-select-sm" onchange="cambiarEstado(${i}, this.value)">
+                                    <option value="Pendiente" ${r.estado === 'Pendiente' ? 'selected' : ''}>Pendiente</option>
+                                    <option value="En Proceso" ${r.estado === 'En Proceso' ? 'selected' : ''}>En Proceso</option>
+                                    <option value="Resuelto" ${r.estado === 'Resuelto' ? 'selected' : ''}>Resuelto</option>
+                                </select>
+                            </td>
+                        </tr>`;
+                    }
+                    tbody.innerHTML = html;
+                });
+        }
+
+        function cambiarEstado(indice, nuevoEstado) {
+            const r = listaReportes[indice];
+            fetch('/api/modificar_queja_admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: r.id,
+                    tipo: r.tipo,
+                    descripcion: r.descripcion,
+                    riesgo: r.riesgo,
+                    estado: nuevoEstado
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    r.estado = nuevoEstado;
+                } else {
+                    alert('❌ Error al actualizar estado: ' + data.message);
+                }
+            });
+        }
+
+        cargarReportes();
+    </script>
+</body>
+</html>
