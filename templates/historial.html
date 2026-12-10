@@ -132,11 +132,25 @@
                             let badgeEstado = reporte.estado === 'Pendiente' ? 'bg-danger' : 
                                              (reporte.estado === 'Resuelto' ? 'bg-success' : 'bg-primary');
 
-                            // Escapamos las comillas para evitar errores en JS
-                            const descLimpia = reporte.descripcion.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+                            const descLimpia = reporte.descripcion.replace(/"/g, '&quot;').replace(/'/g, "\\'").replace(/\n/g, ' ');
+
+                            const claseFila = reporte.en_papelera ? 'table-danger' : '';
+                            const avisoBorrado = reporte.en_papelera
+                                ? `<div class="mt-1"><span class="badge bg-danger"><i class="bi bi-trash-fill"></i> Se elimina el ${reporte.fecha_eliminacion}</span></div>`
+                                : '';
+
+                            const botonBorrado = reporte.en_papelera
+                                ? `<button class="btn btn-sm btn-warning w-100 fw-bold" 
+                                       onclick="cancelarBorradoGlobal('${reporte.id}', '${reporte.tipo}')">
+                                       <i class="bi bi-arrow-counterclockwise"></i> Cancelar
+                                   </button>`
+                                : `<button class="btn btn-sm btn-danger w-100 fw-bold" 
+                                       onclick="eliminarReporteGlobal('${reporte.id}', '${reporte.tipo}')">
+                                       <i class="bi bi-trash"></i> Borrar
+                                   </button>`;
 
                             const fila = `
-                                <tr>
+                                <tr class="${claseFila}">
                                     <td>
                                         <span class="badge bg-dark">${reporte.tipo}</span><br>
                                         <small class="text-muted fw-bold">#${reporte.id}</small>
@@ -145,7 +159,7 @@
                                         <div class="fw-bold text-primary">${reporte.nombre_usuario}</div>
                                         <div class="text-muted small">NC: ${reporte.numerocontrol} • ${reporte.departamento}</div>
                                     </td>
-                                    <td>${reporte.descripcion}</td>
+                                    <td>${reporte.descripcion}${avisoBorrado}</td>
                                     <td class="text-center"><span class="badge ${badgeRiesgo} w-100">${reporte.riesgo}</span></td>
                                     <td class="small text-muted">${reporte.fecha}</td>
                                     <td class="text-center"><span class="badge ${badgeEstado} w-100">${reporte.estado}</span></td>
@@ -154,15 +168,14 @@
                                             onclick="abrirModalAdmin('${reporte.id}', '${reporte.tipo}', '${descLimpia}', '${reporte.riesgo}', '${reporte.estado}')">
                                             <i class="bi bi-pencil-square"></i> Gestionar
                                         </button>
-                                        <button class="btn btn-sm btn-danger w-100 fw-bold" 
-                                            onclick="eliminarReporteGlobal('${reporte.id}', '${reporte.tipo}')">
-                                            <i class="bi bi-trash"></i> Borrar
-                                        </button>
+                                        ${botonBorrado}
                                     </td>
                                 </tr>
                             `;
                             tbody.innerHTML += fila;
                         });
+
+                        filtrarTabla();
                     } else {
                         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">Error: ${data.message}</td></tr>`;
                     }
@@ -177,16 +190,12 @@
             document.getElementById('admin_edit_tipo').value = tipo;
             document.getElementById('admin_edit_descripcion').value = descripcion;
             document.getElementById('admin_edit_riesgo').value = riesgo;
-            
-            // Asignar el estado al select. Si el estado no existe en las opciones, se queda en blanco,
-            // pero nos aseguramos de que coincida (Pendiente, En Proceso, Resuelto)
             document.getElementById('admin_edit_estado').value = estado;
             
             var modal = new bootstrap.Modal(document.getElementById('modalEditarAdmin'));
             modal.show();
         }
 
-        // Esta función envía TODO a Python (Descripción, riesgo Y estado)
         function guardarCambiosAdmin() {
             const id = document.getElementById('admin_edit_id').value;
             const tipo = document.getElementById('admin_edit_tipo').value;
@@ -194,7 +203,6 @@
             const riesgo = document.getElementById('admin_edit_riesgo').value;
             const estado = document.getElementById('admin_edit_estado').value;
 
-            // Enviamos los datos a una NUEVA ruta de la API que crearemos a continuación
             fetch('/api/modificar_queja_admin', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -214,7 +222,7 @@
         }
 
         function eliminarReporteGlobal(id, tipo) {
-            if(confirm('ATENCIÓN DIRECTIVO: ¿Estás seguro de que deseas eliminar este reporte permanentemente de la base de datos?')) {
+            if(confirm('Este reporte se marcará para eliminarse definitivamente en 3 días. Podrás cancelar el borrado antes de que venza el plazo. ¿Continuar?')) {
                 fetch('/api/eliminar_queja', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -229,6 +237,22 @@
                     }
                 });
             }
+        }
+
+        function cancelarBorradoGlobal(id, tipo) {
+            fetch('/api/cancelar_eliminacion', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id, tipo: tipo })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    cargarHistorialGlobal();
+                } else {
+                    alert('❌ ' + data.message);
+                }
+            });
         }
 
         function filtrarTabla() {

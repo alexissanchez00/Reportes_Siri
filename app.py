@@ -30,6 +30,11 @@ def formatear_fecha(fecha):
         return fecha.strftime('%Y-%m-%d %H:%M')
     return str(fecha)[:16] if fecha else ''
 
+def limpiar_eliminados_vencidos():
+    ahora = datetime.datetime.now()
+    db.reportes.delete_many({'fecha_eliminacion': {'$lte': ahora}})
+    db.reportes_personalizados.delete_many({'fecha_eliminacion': {'$lte': ahora}})
+
 def detectar_departamento(texto):
     t = str(texto).lower()
 
@@ -160,7 +165,6 @@ def api_login():
     password = str(datos.get('password', '')).strip()
 
     try:
-        # 1. Buscar en directivos (admin)
         admin = db.directivos.find_one(filtro_nc(num_control))
         if admin and str(admin.get('password', '')).strip() == password:
             session['numerocontrol'] = num_control
@@ -168,7 +172,6 @@ def api_login():
             session['departamento'] = admin.get('departamento', 'General')
             return jsonify({'status': 'success', 'redirect': '/dashboard'})
 
-        # 2. Buscar en usuarios (alumnos)
         usuario = db.usuarios.find_one(filtro_nc(num_control))
         if usuario and str(usuario.get('password', '')).strip() == password:
             session['numerocontrol'] = num_control
@@ -231,6 +234,7 @@ def obtener_historial():
         return jsonify({'status': 'error', 'message': 'Acceso denegado. Solo directivos.'}), 403
 
     try:
+        limpiar_eliminados_vencidos()
         usuarios_map = {str(u.get('numerocontrol', '')).strip(): u for u in db.usuarios.find()}
         directivos_map = {str(d.get('numerocontrol', '')).strip(): d for d in db.directivos.find()}
 
@@ -240,6 +244,7 @@ def obtener_historial():
             nc = str(r.get('numerocontrol', '')).strip()
             u = usuarios_map.get(nc)
             d = directivos_map.get(nc)
+            fecha_elim = r.get('fecha_eliminacion')
             reportes.append({
                 'id': str(r['_id']),
                 'numerocontrol': nc,
@@ -249,13 +254,16 @@ def obtener_historial():
                 'riesgo': r.get('riesgo', 'Media'),
                 'estado': r.get('estado', 'Pendiente'),
                 'fecha': formatear_fecha(r.get('fecha_reporte')),
-                'tipo': 'Normal'
+                'tipo': 'Normal',
+                'en_papelera': bool(fecha_elim),
+                'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
             })
 
         for rp in db.reportes_personalizados.find():
             nc = str(rp.get('numerocontrol', '')).strip()
             u = usuarios_map.get(nc)
             d = directivos_map.get(nc)
+            fecha_elim = rp.get('fecha_eliminacion')
             reportes.append({
                 'id': str(rp['_id']),
                 'numerocontrol': nc,
@@ -265,7 +273,9 @@ def obtener_historial():
                 'riesgo': rp.get('riesgo', 'Media'),
                 'estado': rp.get('estado', 'Pendiente'),
                 'fecha': formatear_fecha(rp.get('fecha_reporte')),
-                'tipo': 'Personalizada'
+                'tipo': 'Personalizada',
+                'en_papelera': bool(fecha_elim),
+                'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
             })
 
         reportes.sort(key=lambda x: x['fecha'], reverse=True)
@@ -279,11 +289,11 @@ def api_reportes_depto(depto):
         return jsonify({'status': 'error', 'message': 'Acceso denegado.'}), 403
 
     try:
+        limpiar_eliminados_vencidos()
         usuarios_map = {str(u.get('numerocontrol', '')).strip(): u for u in db.usuarios.find()}
         directivos_map = {str(d.get('numerocontrol', '')).strip(): d for d in db.directivos.find()}
         reportes = []
 
-        # Reportes normales
         for r in db.reportes.find():
             desc = r.get('incidencia', '')
             depto_reporte = r.get('departamento_destino') or detectar_departamento(desc)
@@ -291,6 +301,7 @@ def api_reportes_depto(depto):
                 nc = str(r.get('numerocontrol', '')).strip()
                 u = usuarios_map.get(nc)
                 d = directivos_map.get(nc)
+                fecha_elim = r.get('fecha_eliminacion')
                 reportes.append({
                     'id': str(r['_id']),
                     'numerocontrol': nc,
@@ -299,10 +310,11 @@ def api_reportes_depto(depto):
                     'riesgo': r.get('riesgo', 'Media'),
                     'estado': r.get('estado', 'Pendiente'),
                     'fecha': formatear_fecha(r.get('fecha_reporte')),
-                    'tipo': 'Normal'
+                    'tipo': 'Normal',
+                    'en_papelera': bool(fecha_elim),
+                    'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
                 })
 
-        # Reportes personalizados
         for rp in db.reportes_personalizados.find():
             desc = rp.get('descripcion_detallada', '')
             depto_reporte = rp.get('departamento_destino') or detectar_departamento(desc)
@@ -310,6 +322,7 @@ def api_reportes_depto(depto):
                 nc = str(rp.get('numerocontrol', '')).strip()
                 u = usuarios_map.get(nc)
                 d = directivos_map.get(nc)
+                fecha_elim = rp.get('fecha_eliminacion')
                 reportes.append({
                     'id': str(rp['_id']),
                     'numerocontrol': nc,
@@ -318,7 +331,9 @@ def api_reportes_depto(depto):
                     'riesgo': rp.get('riesgo', 'Media'),
                     'estado': rp.get('estado', 'Pendiente'),
                     'fecha': formatear_fecha(rp.get('fecha_reporte')),
-                    'tipo': 'Personalizada'
+                    'tipo': 'Personalizada',
+                    'en_papelera': bool(fecha_elim),
+                    'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
                 })
 
         reportes.sort(key=lambda x: x['fecha'], reverse=True)
@@ -354,25 +369,32 @@ def api_mis_quejas():
 
     nc = session.get('numerocontrol')
     try:
+        limpiar_eliminados_vencidos()
         reportes = []
         for r in db.reportes.find(filtro_nc(nc)):
+            fecha_elim = r.get('fecha_eliminacion')
             reportes.append({
                 'id': str(r['_id']),
                 'descripcion': r.get('incidencia', ''),
                 'riesgo': r.get('riesgo', 'Media'),
                 'estado': r.get('estado', 'Pendiente'),
                 'fecha': formatear_fecha(r.get('fecha_reporte')),
-                'tipo': 'Normal'
+                'tipo': 'Normal',
+                'en_papelera': bool(fecha_elim),
+                'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
             })
 
         for rp in db.reportes_personalizados.find(filtro_nc(nc)):
+            fecha_elim = rp.get('fecha_eliminacion')
             reportes.append({
                 'id': str(rp['_id']),
                 'descripcion': rp.get('descripcion_detallada', ''),
                 'riesgo': rp.get('riesgo', 'Media'),
                 'estado': rp.get('estado', 'Pendiente'),
                 'fecha': formatear_fecha(rp.get('fecha_reporte')),
-                'tipo': 'Personalizada'
+                'tipo': 'Personalizada',
+                'en_papelera': bool(fecha_elim),
+                'fecha_eliminacion': formatear_fecha(fecha_elim) if fecha_elim else ''
             })
 
         reportes.sort(key=lambda x: x['fecha'], reverse=True)
@@ -453,11 +475,31 @@ def eliminar_queja():
 
     try:
         filtro = {'_id': ObjectId(id_queja)}
+        fecha_borrado = datetime.datetime.now() + datetime.timedelta(days=3)
         if tipo == 'Normal':
-            db.reportes.delete_one(filtro)
+            db.reportes.update_one(filtro, {'$set': {'fecha_eliminacion': fecha_borrado}})
         else:
-            db.reportes_personalizados.delete_one(filtro)
-        return jsonify({'status': 'success', 'message': 'Reporte eliminado correctamente.'})
+            db.reportes_personalizados.update_one(filtro, {'$set': {'fecha_eliminacion': fecha_borrado}})
+        return jsonify({'status': 'success', 'message': 'Reporte programado para eliminarse en 3 días.'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+@app.route('/api/cancelar_eliminacion', methods=['POST'])
+def cancelar_eliminacion():
+    if session.get('rol') != 'admin':
+        return jsonify({'status': 'error', 'message': 'Solo los directivos pueden cancelar el borrado.'}), 403
+
+    datos = request.json
+    id_queja = datos.get('id')
+    tipo = datos.get('tipo')
+
+    try:
+        filtro = {'_id': ObjectId(id_queja)}
+        if tipo == 'Normal':
+            db.reportes.update_one(filtro, {'$unset': {'fecha_eliminacion': ''}})
+        else:
+            db.reportes_personalizados.update_one(filtro, {'$unset': {'fecha_eliminacion': ''}})
+        return jsonify({'status': 'success', 'message': 'Borrado cancelado. El reporte fue restaurado.'})
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 

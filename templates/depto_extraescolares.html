@@ -30,10 +30,11 @@
                             <th>Descripción</th>
                             <th>Urgencia</th>
                             <th>Estado</th>
+                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody id="tablaReportes">
-                        <tr><td colspan="5" class="text-center text-muted">Cargando reportes...</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted">Cargando reportes...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -92,7 +93,7 @@
                 .then(data => {
                     const tbody = document.getElementById('tablaReportes');
                     if (data.status !== 'success' || data.data.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No hay reportes para este departamento.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No hay reportes para este departamento.</td></tr>';
                         primeraCarga = false;
                         return;
                     }
@@ -122,11 +123,24 @@
                         if (r.riesgo.toLowerCase() === 'alta') badgeRiesgo = 'bg-danger';
                         else if (r.riesgo.toLowerCase() === 'media') badgeRiesgo = 'bg-warning text-dark';
 
+                        const claseFila = r.en_papelera ? 'table-danger' : '';
+                        const avisoBorrado = r.en_papelera
+                            ? `<div class="mt-1"><span class="badge bg-danger"><i class="bi bi-trash-fill"></i> Se elimina el ${r.fecha_eliminacion}</span></div>`
+                            : '';
+
+                        const botonAccion = r.en_papelera
+                            ? `<button class="btn btn-warning btn-sm fw-semibold" onclick="cancelarBorrado(${i})">
+                                   <i class="bi bi-arrow-counterclockwise"></i> Cancelar
+                               </button>`
+                            : `<button class="btn btn-outline-danger btn-sm" onclick="eliminarReporte(${i})" title="Eliminar en 3 días">
+                                   <i class="bi bi-trash"></i>
+                               </button>`;
+
                         html += `
-                        <tr>
+                        <tr class="${claseFila}">
                             <td class="small">${r.fecha}</td>
                             <td><strong>${r.nombre_usuario}</strong><br><span class="text-muted small">${r.numerocontrol}</span></td>
-                            <td>${r.descripcion}</td>
+                            <td>${r.descripcion}${avisoBorrado}</td>
                             <td><span class="badge ${badgeRiesgo}">${r.riesgo}</span></td>
                             <td>
                                 <select class="form-select form-select-sm" onchange="cambiarEstado(${i}, this.value)">
@@ -135,6 +149,7 @@
                                     <option value="Resuelto" ${r.estado === 'Resuelto' ? 'selected' : ''}>Resuelto</option>
                                 </select>
                             </td>
+                            <td>${botonAccion}</td>
                         </tr>`;
                     }
                     tbody.innerHTML = html;
@@ -161,6 +176,43 @@
                     ultimoSnapshot = JSON.stringify(listaReportes);
                 } else {
                     alert('❌ Error al actualizar estado: ' + data.message);
+                }
+            });
+        }
+
+        function eliminarReporte(indice) {
+            if (!confirm('Este reporte se marcará para eliminarse definitivamente en 3 días. ¿Continuar?')) return;
+            const r = listaReportes[indice];
+            fetch('/api/eliminar_queja', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: r.id, tipo: r.tipo })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    ultimoSnapshot = '';
+                    cargarReportes();
+                } else {
+                    alert('❌ ' + data.message);
+                }
+            });
+        }
+
+        function cancelarBorrado(indice) {
+            const r = listaReportes[indice];
+            fetch('/api/cancelar_eliminacion', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: r.id, tipo: r.tipo })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    ultimoSnapshot = '';
+                    cargarReportes();
+                } else {
+                    alert('❌ ' + data.message);
                 }
             });
         }
